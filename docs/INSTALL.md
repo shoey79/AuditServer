@@ -438,7 +438,7 @@ If something fails, see [ADMIN-TROUBLESHOOTING.md](ADMIN-TROUBLESHOOTING.md).
   sqlcmd -S .\SQLEXPRESS -E -Q "BACKUP DATABASE [AuditLogDB] TO DISK='C:\Backups\AuditLogDB.bak' WITH INIT, COMPRESSION"
   ```
 - Back up `appsettings.json` for both applications.
-- Watch free disk space and, on SQL Express, the 10 GB database limit.
+- Watch free disk space and, on SQL Express, the database size limit (10 GB; 50 GB on 2025).
 - Logs roll daily and the last 90 files are kept.
 - Renew the TLS certificates before they expire and rebind them in IIS.
 

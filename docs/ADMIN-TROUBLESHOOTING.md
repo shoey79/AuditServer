@@ -41,7 +41,7 @@ Paths assume the install root `C:\AuditServer` used in [INSTALL.md](INSTALL.md).
 | --- | --- | --- |
 | Old events not removed | The purge task did not run or failed | Check the task's history and the latest `purge_<date>.log`; confirm the account has run `02_PurgeAccess.sql` and the "Log on as a batch job" right |
 | Purge log shows "permission denied" | Purge account lacks EXECUTE | Run `02_PurgeAccess.sql` for that account |
-| Database nearly full | SQL Express 10 GB limit | Check the size and purge log; plan an upgrade |
+| Database nearly full | SQL Express size limit (10 GB; 50 GB on 2025) | Check the size and purge log; plan an upgrade |
 | `usp_StartNewSerialEpoch` fails with error 50002 | The current epoch holds no events (already reset) | No action; wait for the device to send, then check `usp_ListEpochs` |
 | Login for the web account fails | gMSA not installed or not allowed to log on to this server | `Test-ADServiceAccount svc-audit` must return True |
 

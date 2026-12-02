@@ -91,7 +91,7 @@ Both applications refuse to start if the placeholder `CHANGE_ME` values are left
 - One serial source per database. If two devices with independent serial counters report to the same database, per-source epochs would be needed. Run one audit server per device, or ensure they share one serial sequence.
 - Duplicate detection uses Serial only, within the current epoch.
 - Viewer exports contain at most 1,000 records; narrow the search and export in parts.
-- The SQL Server Express database size limit is 10 GB.
+- The SQL Server Express database size limit is 10 GB (2022 and earlier) or 50 GB (2025).
 - Windows-only: IIS and Windows authentication are required.
 
 ## Documentation

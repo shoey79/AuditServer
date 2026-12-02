@@ -107,5 +107,5 @@ Residual risks: the upload endpoint is anonymous at IIS level, so the allowlist 
 - Duplicate key is Serial only.
 - A missing or unparseable Serial is stored as 0.
 - Viewer exports hold at most 1,000 records.
-- SQL Server Express limits a database to 10 GB.
+- SQL Server Express limits a database to 10 GB (2022 and earlier) or 50 GB (2025).
 - Event times are stored and shown in UTC.

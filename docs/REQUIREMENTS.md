@@ -8,7 +8,7 @@ Check everything on this page before you start [INSTALL.md](INSTALL.md).
 | --- | --- | --- |
 | Operating system | Windows Server 2019 or later | Domain-joined. Windows only; IIS and Windows authentication are required |
 | CPU / RAM | 2 vCPU, 4 GB RAM minimum | Plus what SQL Server needs if it runs on the same host |
-| Disk | Space for the database and logs | Size for your event volume; SQL Server Express is limited to 10 GB per database |
+| Disk | Space for the database and logs | Size for your event volume; SQL Server Express is limited to 10 GB per database (50 GB on 2025) |
 | IIS | IIS 10 with the **Web Server** and **Windows Authentication** role services | Installed in the install guide |
 | .NET runtime | **.NET 10 Windows Hosting Bundle** | Includes the ASP.NET Core Runtime and ASP.NET Core Module V2. Restart IIS after installing |
 | Database | SQL Server 2019 or later | Express edition is sufficient. The guide assumes a local instance named `SQLEXPRESS` (`.\SQLEXPRESS`) |
