@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>AuditViewer</RootNamespace>
+    <AssemblyName>AuditViewer</AssemblyName>
+    <!-- Only include English satellite assemblies — removes cs, de, es, fr etc. folders -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Windows Authentication via IIS Negotiate / Kerberos -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate"
+                      Version="9.0.0" />
+    <!-- Data access -->
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.0.0" />
+    <PackageReference Include="Dapper"                   Version="2.1.35" />
+    <!-- Structured logging -->
+    <PackageReference Include="Serilog.AspNetCore"       Version="9.0.0" />
+    <PackageReference Include="Serilog.Sinks.File"       Version="6.0.0" />
+    <!-- Microsoft.AspNetCore.DataProtection is included in the .NET 10  -->
+    <!-- shared framework and does not need an explicit package reference. -->
+  </ItemGroup>
+
+</Project>

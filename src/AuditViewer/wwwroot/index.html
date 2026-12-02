@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Audit Log Viewer</title>
+<!--
+  No external resources. All fonts use the Windows system font stack.
+  This page functions without any internet connection.
+-->
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* ── Theme tokens — dark (default) ──────────────────────────────────────── */
+:root {
+  --bg:        #0b0d12;
+  --surface:   #11141c;
+  --surface2:  #181d28;
+  --border:    #252c3c;
+  --border2:   #2d3549;
+  --accent:    #3b82f6;
+  --accent-bg: rgba(59,130,246,0.12);
+  --green:     #10b981;
+  --green-bg:  rgba(16,185,129,0.10);
+  --red:       #ef4444;
+  --amber:     #f59e0b;
+  --text:      #c8d3e8;
+  --text-hi:   #f0f4ff;
+  --text-dim:  #4a5470;
+  --text-mid:  #7a88a8;
+  --det-bg:    #0d1018;
+  --radius:    4px;
+  --font:      'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono:      'Cascadia Code', 'Consolas', 'Courier New', monospace;
+  --font-size: 13px;
+}
+
+/* ── Light mode token overrides ─────────────────────────────────────────── */
+:root.light {
+  --bg:        #f0f2f5;
+  --surface:   #ffffff;
+  --surface2:  #f5f7fa;
+  --border:    #d1d9e6;
+  --border2:   #b8c4d8;
+  --accent:    #1d6de5;
+  --accent-bg: rgba(29,109,229,0.10);
+  --green:     #0a7c57;
+  --green-bg:  rgba(10,124,87,0.08);
+  --red:       #c0392b;
+  --amber:     #b45309;
+  --text:      #1e2533;
+  --text-hi:   #0d1117;
+  --text-dim:  #7a8aaa;
+  --text-mid:  #4a5470;
+  --det-bg:    #eef1f6;
+}
+
+html, body { height: 100%; }
+
+body {
+  background:  var(--bg);
+  color:       var(--text);
+  font-family: var(--font);
+  font-size:   var(--font-size);
+  line-height: 1.5;
+  display:     flex;
+  flex-direction: column;
+  transition:  background 0.2s, color 0.2s;
+}
+
+@keyframes spin   { to { transform: rotate(360deg); } }
+@keyframes pulse  { 0%,100%{opacity:1} 50%{opacity:.35} }
+@keyframes fadein { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+
+/* ── Overlay ─────────────────────────────────────────────────────────────── */
+.overlay {
+  position: fixed; inset: 0;
+  background: var(--bg);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 9999;
+}
+.overlay-card {
+  background: var(--surface); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 40px 48px;
+  text-align: center; max-width: 420px; width: 90%;
+  animation: fadein 0.3s ease;
+}
+.overlay-spinner {
+  width: 40px; height: 40px;
+  border: 3px solid var(--border2); border-top-color: var(--accent);
+  border-radius: 50%; animation: spin 0.8s linear infinite;
+  margin: 0 auto 20px;
+}
+.overlay-icon   { font-size: 40px; margin-bottom: 16px; line-height: 1; }
+.overlay-title  { font-size: 16px; font-weight: 600; color: var(--text-hi); margin-bottom: 10px; }
+.overlay-body   { font-size: 13px; color: var(--text-mid); line-height: 1.7; }
+.overlay-body strong { color: var(--text); font-family: var(--mono); font-size: 12px; }
+.overlay-meta {
+  margin-top: 20px; padding: 12px 16px;
+  background: var(--surface2); border-radius: var(--radius);
+  font-family: var(--mono); font-size: 11px;
+  color: var(--text-mid); text-align: left; line-height: 1.8;
+}
+.overlay-meta span { color: var(--text); }
+.badge-ok { color: var(--green); }
+.badge-no { color: var(--red); }
+
+/* ── App ─────────────────────────────────────────────────────────────────── */
+#app { display: none; flex-direction: column; height: 100%; }
+#app.visible { display: flex; }
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+header {
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  height: 52px; padding: 0 22px;
+  display: flex; align-items: center; justify-content: space-between;
+  flex-shrink: 0; position: sticky; top: 0; z-index: 50;
+}
+.logo {
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--mono); font-size: 11px; font-weight: 700;
+  color: var(--accent); letter-spacing: 0.1em; text-transform: uppercase;
+}
+.logo-dot {
+  width: 7px; height: 7px;
+  background: var(--green); border-radius: 50%;
+  animation: pulse 2.5s ease-in-out infinite;
+}
+.hdr-right { display: flex; align-items: center; gap: 12px; }
+
+.user-chip {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 20px; padding: 4px 12px 4px 9px;
+  font-family: var(--mono); font-size: 11px; color: var(--text-mid);
+}
+.user-chip span { color: var(--text); }
+
+/* ── Header controls (theme / font) ─────────────────────────────────────── */
+.hdr-controls {
+  display: flex; align-items: center; gap: 8px;
+  font-family: var(--mono); font-size: 11px;
+}
+.hdr-controls label { color: var(--text-dim); white-space: nowrap; }
+.hdr-controls select {
+  background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--text); padding: 3px 6px; border-radius: var(--radius);
+  font-family: var(--mono); font-size: 11px;
+  outline: none; appearance: none; cursor: pointer;
+}
+.theme-btn {
+  background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--text-mid); padding: 4px 10px; border-radius: var(--radius);
+  font-family: var(--mono); font-size: 11px; cursor: pointer;
+  transition: all 0.15s; white-space: nowrap;
+}
+.theme-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── Layout ─────────────────────────────────────────────────────────────── */
+.layout {
+  display: grid; grid-template-columns: 262px 1fr;
+  flex: 1; min-height: 0; overflow: hidden;
+}
+
+/* ── Sidebar ─────────────────────────────────────────────────────────────── */
+aside {
+  background: var(--surface); border-right: 1px solid var(--border);
+  padding: 14px 12px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 16px;
+}
+.sec-title {
+  font-family: var(--mono); font-size: 9px; font-weight: 700;
+  letter-spacing: 0.15em; text-transform: uppercase;
+  color: var(--text-dim); padding-bottom: 7px;
+  border-bottom: 1px solid var(--border); margin-bottom: 8px;
+}
+.field { margin-bottom: 7px; }
+.field label {
+  display: block; font-family: var(--mono); font-size: 9px;
+  font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--text-dim); margin-bottom: 3px;
+}
+.field input, .field select {
+  width: 100%; background: var(--bg); border: 1px solid var(--border2);
+  color: var(--text); padding: 6px 8px; border-radius: var(--radius);
+  font-family: var(--mono); font-size: 11px;
+  outline: none; appearance: none; transition: border-color 0.12s;
+}
+.field input:focus, .field select:focus { border-color: var(--accent); }
+.field input::placeholder { color: var(--text-dim); }
+
+/* Date bypass notice */
+.date-bypass-note {
+  font-family: var(--mono); font-size: 9px; color: var(--amber);
+  margin-top: 4px; display: none; line-height: 1.4;
+}
+
+.btn {
+  width: 100%; font-family: var(--mono); font-size: 11px;
+  font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  border: none; border-radius: var(--radius); padding: 7px 12px;
+  cursor: pointer; transition: all 0.12s; margin-bottom: 5px;
+}
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: #1d6de5; }
+.btn-ghost { background: transparent; color: var(--text-mid); border: 1px solid var(--border2); }
+.btn-ghost:hover { border-color: var(--text-mid); color: var(--text); }
+
+.export-row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.btn-exp {
+  font-family: var(--mono); font-size: 10px; font-weight: 700;
+  letter-spacing: 0.07em; text-transform: uppercase;
+  background: var(--surface2); color: var(--green);
+  border: 1px solid var(--border2); border-radius: var(--radius);
+  padding: 7px 6px; cursor: pointer; transition: all 0.12s; text-align: center;
+}
+.btn-exp:hover:not(:disabled) { border-color: var(--green); background: var(--green-bg); }
+.btn-exp:disabled { opacity: .35; cursor: default; }
+.export-hint { font-size: 10px; color: var(--text-dim); margin-top: 5px; line-height: 1.5; }
+
+/* ── Main ───────────────────────────────────────────────────────────────── */
+main { display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+
+/* ── Stats ──────────────────────────────────────────────────────────────── */
+.stats {
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 7px 18px; display: flex; align-items: center;
+  gap: 18px; flex-shrink: 0; font-family: var(--mono);
+}
+.stat { display: flex; align-items: baseline; gap: 5px; }
+.sv   { font-size: 15px; font-weight: 700; color: var(--text-hi); }
+.sl   { font-size: 10px; color: var(--text-dim); }
+.sdiv { width: 1px; height: 16px; background: var(--border); }
+.spin-sm {
+  width: 14px; height: 14px;
+  border: 2px solid var(--border2); border-top-color: var(--accent);
+  border-radius: 50%; animation: spin 0.7s linear infinite;
+  display: none; margin-left: auto;
+}
+
+/* ── Table ──────────────────────────────────────────────────────────────── */
+.table-wrap { flex: 1; overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+thead { position: sticky; top: 0; z-index: 10; background: var(--surface2); }
+th { padding: 0; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.th-inner {
+  display: flex; align-items: center; gap: 5px;
+  padding: 9px 13px; cursor: pointer;
+  font-size: 9px; font-weight: 700; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--text-dim);
+  user-select: none; transition: color 0.12s;
+}
+.th-inner:hover { color: var(--text); }
+.th-inner.active { color: var(--accent); }
+.sort-arrow { font-size: 10px; line-height: 1; opacity: 0.4; transition: opacity 0.12s; }
+.th-inner.active .sort-arrow { opacity: 1; }
+td { padding: 7px 13px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tbody tr { cursor: pointer; }
+tbody tr:hover td { background: var(--surface2); }
+.c-id   { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.c-ser  { color: var(--text-dim); }
+.c-time { white-space: nowrap; }
+.c-type { white-space: nowrap; }
+.c-init { color: var(--green); white-space: nowrap; }
+.c-desc { color: var(--text); max-width: 360px; }
+.badge {
+  display: inline-block; padding: 2px 7px; border-radius: 2px;
+  font-size: 9px; font-weight: 700; letter-spacing: 0.07em;
+  text-transform: uppercase; background: var(--accent-bg);
+  color: var(--accent); white-space: nowrap;
+}
+
+/* ── Detail row ─────────────────────────────────────────────────────────── */
+.det-row td  { background: var(--det-bg); padding: 0; }
+.det-inner   { padding: 12px 18px 14px; border-top: 1px solid var(--border); }
+.det-grid {
+  display: grid; grid-template-columns: 105px 1fr;
+  gap: 4px 12px; margin-bottom: 12px;
+}
+.dk { color: var(--text-dim); font-size: 10px; align-self: start; padding-top: 1px; }
+.dv { color: var(--text); font-size: 11px; word-break: break-all; }
+.meta-lbl {
+  font-family: var(--mono); font-size: 9px; font-weight: 700;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--text-dim); margin-bottom: 5px;
+}
+.meta-box {
+  background: var(--bg); border: 1px solid var(--border2);
+  border-radius: var(--radius); padding: 9px 11px;
+  font-family: var(--mono); font-size: 11px; color: var(--green);
+  white-space: pre-wrap; word-break: break-all;
+  max-height: 240px; overflow-y: auto; line-height: 1.6;
+}
+.meta-box.empty { color: var(--text-dim); font-style: italic; }
+
+/* ── Empty / error ──────────────────────────────────────────────────────── */
+.state {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  height: 100%; gap: 9px;
+  font-family: var(--mono); font-size: 11px;
+  color: var(--text-dim); letter-spacing: 0.06em;
+}
+.state-icon { font-size: 26px; opacity: 0.2; }
+
+/* ── Pagination ─────────────────────────────────────────────────────────── */
+.pager {
+  display: flex; align-items: center; justify-content: flex-end;
+  gap: 4px; padding: 7px 18px;
+  background: var(--surface); border-top: 1px solid var(--border);
+  flex-shrink: 0; font-family: var(--mono); font-size: 11px;
+}
+.pg-info { color: var(--text-dim); margin-right: 8px; }
+.pgb {
+  background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--text-dim); padding: 3px 9px; border-radius: var(--radius);
+  cursor: pointer; font-family: var(--mono); font-size: 11px; transition: all 0.1s;
+}
+.pgb:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.pgb:disabled { opacity: .3; cursor: default; }
+.pgb.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+</style>
+</head>
+<body>
+
+<!-- Auth gate -->
+<div class="overlay" id="gate">
+  <div class="overlay-card">
+    <div class="overlay-spinner" id="gate-spinner"></div>
+    <div class="overlay-title" id="gate-title">Authenticating</div>
+    <div class="overlay-body"  id="gate-body">Verifying your Windows credentials&hellip;</div>
+  </div>
+</div>
+
+<!-- Main app -->
+<div id="app">
+  <header>
+    <div class="logo">
+      <div class="logo-dot"></div>
+      Audit Log Viewer
+    </div>
+    <div class="hdr-right">
+      <!-- Theme and font controls -->
+      <div class="hdr-controls">
+        <button class="theme-btn" id="theme-btn" onclick="toggleTheme()">&#9788; Light Mode</button>
+        <label for="font-size-sel">Size</label>
+        <select id="font-size-sel" onchange="setFontSize(this.value)">
+          <option value="11px">Small</option>
+          <option value="13px" selected>Medium</option>
+          <option value="15px">Large</option>
+          <option value="17px">X-Large</option>
+        </select>
+      </div>
+      <div class="user-chip">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" style="color:var(--green)">
+          <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 14a6 6 0 0 1 12 0H2z"/>
+        </svg>
+        <span id="hdr-user">—</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <div>
+        <div class="sec-title">Search Filters</div>
+
+        <div class="field">
+          <label>Event ID (DB)</label>
+          <input type="number" id="f-eid" placeholder="exact match"
+                 oninput="onExactIdChange()">
+        </div>
+        <div class="field">
+          <label>Serial (Source)</label>
+          <input type="number" id="f-ser" placeholder="exact match"
+                 oninput="onExactIdChange()">
+        </div>
+
+        <!-- Date bypass notice shown when Event ID or Serial is entered -->
+        <div class="date-bypass-note" id="bypass-note">
+          &#9432; Date range is ignored when searching by Event ID or Serial.
+        </div>
+
+        <div class="field">
+          <label>Type</label>
+          <input type="text" id="f-type" placeholder="e.g. User Login">
+        </div>
+        <div class="field">
+          <label>Initiator</label>
+          <input type="text" id="f-init" placeholder="e.g. DOMAIN\jdoe">
+        </div>
+        <div class="field">
+          <label>Description</label>
+          <input type="text" id="f-desc" placeholder="keyword">
+        </div>
+        <div class="field">
+          <label>Metadata</label>
+          <input type="text" id="f-meta" placeholder="keyword">
+        </div>
+        <div class="field">
+          <label>Serial Epoch</label>
+          <select id="f-epoch"><option value="">All (historical + current)</option></select>
+        </div>
+
+        <div class="field">
+          <label>Time Range</label>
+          <select id="f-range" onchange="onRangeChange()">
+            <option value="24h" selected>Last 24 Hours</option>
+            <option value="7d">Last 7 Days</option>
+            <option value="30d">Last 30 Days</option>
+            <option value="custom">Custom Range</option>
+          </select>
+        </div>
+
+        <!-- Custom date/time inputs — hidden unless Custom is selected -->
+        <div id="custom-dates" style="display:none">
+          <div class="field">
+            <label>Date / Time From (UTC)</label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px">
+              <input type="date" id="f-df">
+              <input type="time" id="f-tf" step="1">
+            </div>
+          </div>
+          <div class="field">
+            <label>Date / Time To (UTC)</label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px">
+              <input type="date" id="f-dt">
+              <input type="time" id="f-tt" step="1">
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Results per page</label>
+          <select id="f-ps">
+            <option value="50">50</option>
+            <option value="100" selected>100</option>
+            <option value="250">250</option>
+            <option value="500">500</option>
+          </select>
+        </div>
+
+        <button class="btn btn-primary" onclick="doSearch(1)">&#9654;&nbsp; Run Search</button>
+        <button class="btn btn-ghost"   onclick="clearAll()">&#9675;&nbsp; Clear</button>
+      </div>
+
+      <div>
+        <div class="sec-title">Export Results</div>
+        <div class="export-row">
+          <button class="btn-exp" id="x-csv"  onclick="doExport('csv')"  disabled>&#8595; CSV</button>
+          <button class="btn-exp" id="x-json" onclick="doExport('json')" disabled>&#8595; JSON</button>
+        </div>
+        <div class="export-hint">Exports all matching records. Run a search first.</div>
+      </div>
+    </aside>
+
+    <main>
+      <div class="stats">
+        <div class="stat"><span class="sv" id="s-tot">—</span><span class="sl">results</span></div>
+        <div class="sdiv"></div>
+        <div class="stat"><span class="sv" id="s-pg">—</span><span class="sl">page</span></div>
+        <div class="sdiv"></div>
+        <div class="stat"><span class="sv" id="s-pgs">—</span><span class="sl">pages</span></div>
+        <div class="spin-sm" id="spin"></div>
+      </div>
+
+      <div class="table-wrap">
+        <div class="state" id="empty">
+          <div class="state-icon">&#9671;</div>
+          <div>Set filters and run a search to view audit records.</div>
+        </div>
+        <table id="tbl" style="display:none">
+          <thead><tr id="thead-row"></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="pager" id="pager" style="display:none">
+        <span class="pg-info" id="pg-info"></span>
+        <button class="pgb" id="pg-prev" onclick="doSearch(curPage-1)">&#8592; Prev</button>
+        <span id="pg-nums"></span>
+        <button class="pgb" id="pg-next" onclick="doSearch(curPage+1)">Next &#8594;</button>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+// ── Sort state ────────────────────────────────────────────────────────────────
+let sortField = 'Serial';
+let sortDesc  = true;
+
+const COLS = [
+  { field: 'EventID',     label: 'Event ID'         },
+  { field: 'Serial',      label: 'Serial'            },
+  { field: 'EpochID',     label: 'Epoch'             },
+  { field: 'EventTime',   label: 'Date / Time (UTC)' },
+  { field: 'Type',        label: 'Type'              },
+  { field: 'Initiator',   label: 'Initiator'         },
+  { field: 'Description', label: 'Description'       },
+];
+
+// ── Page state ────────────────────────────────────────────────────────────────
+let curPage   = 1;
+let totPages  = 0;
+let expanded  = null;
+let lastQuery = null;
+
+// ── Theme ─────────────────────────────────────────────────────────────────────
+function toggleTheme() {
+  const isLight = document.documentElement.classList.toggle('light');
+  document.getElementById('theme-btn').textContent =
+    isLight ? '\u2600 Dark Mode' : '\u2600 Light Mode';
+  // Persist preference in sessionStorage
+  sessionStorage.setItem('theme', isLight ? 'light' : 'dark');
+}
+
+function setFontSize(size) {
+  const scaleMap = {
+    '11px': 0.85,
+    '13px': 1.00,
+    '15px': 1.15,
+    '17px': 1.30
+  };
+  const scale = scaleMap[size] || 1.0;
+  document.getElementById('app').style.zoom = scale;
+  sessionStorage.setItem('fontSize', size);
+}
+
+function restorePreferences() {
+  const theme = sessionStorage.getItem('theme');
+  if (theme === 'light') {
+    document.documentElement.classList.add('light');
+    document.getElementById('theme-btn').textContent = '\u2600 Dark Mode';
+  }
+  const fontSize = sessionStorage.getItem('fontSize');
+  if (fontSize) {
+    document.getElementById('font-size-sel').value = fontSize;
+    setFontSize(fontSize);
+  }
+}
+
+// ── Date range ────────────────────────────────────────────────────────────────
+function onRangeChange() {
+  const val = document.getElementById('f-range').value;
+  document.getElementById('custom-dates').style.display =
+    val === 'custom' ? 'block' : 'none';
+}
+
+function getDateRange() {
+  const val = document.getElementById('f-range').value;
+  const now = new Date();
+
+  if (val === 'custom') {
+    const df = document.getElementById('f-df').value;
+    const tf = document.getElementById('f-tf').value;
+    const dt = document.getElementById('f-dt').value;
+    const tt = document.getElementById('f-tt').value;
+    return {
+      from: df ? df + ' ' + (tf ? pad6(tf) : '00:00:00') : null,
+      to:   dt ? dt + ' ' + (tt ? pad6(tt) : '23:59:59') : null
+    };
+  }
+
+  let msBack = 0;
+  if (val === '24h') msBack = 24 * 60 * 60 * 1000;
+  if (val === '7d')  msBack = 7  * 24 * 60 * 60 * 1000;
+  if (val === '30d') msBack = 30 * 24 * 60 * 60 * 1000;
+
+  const from = new Date(now.getTime() - msBack);
+  return {
+    from: utcDt(from),
+    to:   utcDt(now)
+  };
+}
+
+function utcDt(d) {
+  return d.getUTCFullYear() + '-' +
+    String(d.getUTCMonth()+1).padStart(2,'0') + '-' +
+    String(d.getUTCDate()).padStart(2,'0') + ' ' +
+    String(d.getUTCHours()).padStart(2,'0') + ':' +
+    String(d.getUTCMinutes()).padStart(2,'0') + ':' +
+    String(d.getUTCSeconds()).padStart(2,'0');
+}
+
+// ── Exact ID change — show/hide bypass notice ─────────────────────────────────
+function onExactIdChange() {
+  const hasId = document.getElementById('f-eid').value.trim() !== '' ||
+                document.getElementById('f-ser').value.trim() !== '';
+  document.getElementById('bypass-note').style.display =
+    hasId ? 'block' : 'none';
+}
+
+// ── Auth gate ─────────────────────────────────────────────────────────────────
+(async function boot() {
+  restorePreferences();
+
+  const gate    = document.getElementById('gate');
+  const spinner = document.getElementById('gate-spinner');
+  const title   = document.getElementById('gate-title');
+  const body    = document.getElementById('gate-body');
+
+  function showDenied(who, inGroup) {
+    spinner.style.display = 'none';
+    title.textContent = inGroup === false ? 'Access Denied' : 'Authentication Required';
+    title.style.color = 'var(--red)';
+    const icon = document.createElement('div');
+    icon.className = 'overlay-icon';
+    icon.textContent = '\uD83D\uDD12';
+    gate.querySelector('.overlay-card').prepend(icon);
+    body.innerHTML = inGroup === false
+      ? 'Your account is authenticated but is not a member of the required group.<br><br>Contact your system administrator to request access.'
+      : 'You must be signed in and a member of the viewer group<br>to access this system.';
+    if (who) {
+      const meta = document.createElement('div');
+      meta.className = 'overlay-meta';
+      meta.innerHTML =
+        'Account: <span>' + escH(who.user || '—') + '</span><br>' +
+        'Authenticated: <span class="' + (who.isAuthenticated ? 'badge-ok">Yes' : 'badge-no">No') + '</span><br>' +
+        (who.requiredGroup ? 'Required group: <span>' + escH(who.requiredGroup) + '</span><br>' : '') +
+        'Authorised: <span class="badge-no">No — not in required group</span>';
+      gate.querySelector('.overlay-card').appendChild(meta);
+    }
+  }
+
+  try {
+    const r = await fetch('/api/viewer/whoami', { credentials: 'include', cache: 'no-store' });
+    if (r.status === 401) {
+      spinner.style.display = 'none';
+      title.textContent = 'Authentication Failed';
+      title.style.color = 'var(--amber)';
+      body.innerHTML = 'Windows Authentication could not be completed.<br>' +
+        'Ensure you are accessing this system from a domain-joined machine ' +
+        'using your domain account.';
+      return;
+    }
+    if (r.status === 403) { showDenied(await r.json().catch(() => null), false); return; }
+    if (!r.ok) {
+      spinner.style.display = 'none';
+      title.textContent = 'Error ' + r.status;
+      title.style.color = 'var(--red)';
+      body.textContent  = 'Unexpected server error. Contact your administrator.';
+      return;
+    }
+    const who = await r.json();
+    if (!who.isAuthenticated || !who.isAuthorised) { showDenied(who, who.isAuthorised); return; }
+
+    document.getElementById('hdr-user').textContent = who.user || '—';
+    gate.style.display = 'none';
+    document.getElementById('app').classList.add('visible');
+
+    renderHeaders();
+    await loadEpochs();
+    doSearch(1);
+
+  } catch (e) {
+    spinner.style.display = 'none';
+    title.textContent = 'Connection Error';
+    title.style.color = 'var(--red)';
+    body.textContent  = 'Could not reach the server: ' + e.message;
+  }
+})();
+
+// ── Serial epochs ─────────────────────────────────────────────────────────────
+let epochMap = {};
+async function loadEpochs() {
+  try {
+    const r = await fetch('/api/viewer/epochs', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const list = await r.json();
+    const sel = document.getElementById('f-epoch');
+    list.forEach(e => {
+      epochMap[e.epochID] = e;
+      const o = document.createElement('option');
+      o.value = e.epochID;
+      o.textContent = 'Epoch ' + e.epochID + (e.isCurrent ? ' (current)' : '') +
+        ' – from ' + fmt(e.startedAt).slice(0, 10);
+      sel.appendChild(o);
+    });
+  } catch (e) { /* filter simply stays at "All" */ }
+}
+function epochTitle(id) {
+  const e = epochMap[id];
+  if (!e) return '';
+  return 'Started ' + fmt(e.startedAt) + ' UTC' +
+    (e.reason ? ' – ' + e.reason : '') + (e.startedBy ? ' (' + e.startedBy + ')' : '');
+}
+
+// ── Column headers ────────────────────────────────────────────────────────────
+function renderHeaders() {
+  const tr = document.getElementById('thead-row');
+  tr.innerHTML = '';
+  COLS.forEach(col => {
+    const th = document.createElement('th');
+    const isActive = sortField === col.field;
+    const arrow    = isActive ? (sortDesc ? '▼' : '▲') : '⇅';
+    th.innerHTML =
+      '<div class="th-inner' + (isActive ? ' active' : '') +
+      '" onclick="toggleSort(\'' + col.field + '\')">' +
+      escH(col.label) +
+      '<span class="sort-arrow">' + arrow + '</span>' +
+      '</div>';
+    tr.appendChild(th);
+  });
+}
+
+function toggleSort(field) {
+  if (field === sortField) { sortDesc = !sortDesc; }
+  else { sortField = field; sortDesc = true; }
+  renderHeaders();
+  doSearch(1);
+}
+
+// ── Search ────────────────────────────────────────────────────────────────────
+async function doSearch(page) {
+  page = Math.max(1, page);
+  if (totPages > 0 && page > totPages) return;
+
+  const p = buildParams(page);
+  lastQuery = buildParams(1, 99999);
+
+  loading(true);
+  try {
+    const r = await fetch('/api/viewer/search?' + p, { credentials: 'include' });
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({ error: r.statusText }));
+      showErr(e.error || r.statusText);
+      return;
+    }
+    const d = await r.json();
+    render(d, page);
+    setExport(d.data && d.data.length > 0);
+  } catch (e) {
+    showErr('Network error: ' + e.message);
+  } finally {
+    loading(false);
+  }
+}
+
+function buildParams(page, psOverride) {
+  const ps  = psOverride || +document.getElementById('f-ps').value;
+  const p   = new URLSearchParams();
+
+  const eid  = document.getElementById('f-eid').value.trim();
+  const ser  = document.getElementById('f-ser').value.trim();
+  const type = document.getElementById('f-type').value.trim();
+  const init = document.getElementById('f-init').value.trim();
+  const desc = document.getElementById('f-desc').value.trim();
+  const meta = document.getElementById('f-meta').value.trim();
+
+  if (eid)  p.set('eventId',     eid);
+  if (ser)  p.set('serial',      ser);
+  if (type) p.set('type',        type);
+  if (init) p.set('initiator',   init);
+  if (desc) p.set('description', desc);
+  if (meta) p.set('metadata',    meta);
+  const ep = document.getElementById('f-epoch').value;
+  if (ep)   p.set('epochId',     ep);
+
+  // Only send date range when NOT searching by exact ID/Serial.
+  // The stored procedure also bypasses dates for exact lookups,
+  // but we skip sending them to keep the URL clean.
+  const hasExactId = eid !== '' || ser !== '';
+  if (!hasExactId) {
+    const range = getDateRange();
+    if (range.from) p.set('dateTimeFrom', range.from);
+    if (range.to)   p.set('dateTimeTo',   range.to);
+  }
+
+  p.set('sortField', sortField);
+  p.set('sortDesc',  sortDesc);
+  p.set('page',      page);
+  p.set('pageSize',  ps);
+  return p.toString();
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function render(d, page) {
+  curPage  = page;
+  totPages = d.totalPages;
+
+  document.getElementById('s-tot').textContent  = d.totalCount.toLocaleString();
+  document.getElementById('s-pg').textContent   = page;
+  document.getElementById('s-pgs').textContent  = d.totalPages;
+
+  const empty = document.getElementById('empty');
+  const tbl   = document.getElementById('tbl');
+  const tbody = document.getElementById('tbody');
+
+  tbody.innerHTML = '';
+  expanded = null;
+
+  if (!d.data || d.data.length === 0) {
+    empty.style.display = 'flex';
+    empty.innerHTML = '<div class="state-icon">&#9671;</div><div>No records match your search.</div>';
+    tbl.style.display = 'none';
+    document.getElementById('pager').style.display = 'none';
+    return;
+  }
+
+  empty.style.display = 'none';
+  tbl.style.display   = 'table';
+
+  d.data.forEach(ev => {
+    const tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td class="c-id">#'  + ev.eventID.toLocaleString()  + '</td>' +
+      '<td class="c-ser">'  + ev.serial.toLocaleString()   + '</td>' +
+      '<td class="c-ep" title="' + escH(epochTitle(ev.epochID)) + '">' + ev.epochID + '</td>' +
+      '<td class="c-time">' + escH(fmt(ev.eventTime))      + '</td>' +
+      '<td class="c-type"><span class="badge">' + escH(ev.type) + '</span></td>' +
+      '<td class="c-init">' + escH(ev.initiator || '—')    + '</td>' +
+      '<td class="c-desc">' + escH(ev.description)         + '</td>';
+    tr.addEventListener('click', () => toggleDet(tr, ev));
+    tbody.appendChild(tr);
+  });
+
+  renderPager(d);
+}
+
+// ── Detail ────────────────────────────────────────────────────────────────────
+function toggleDet(tr, ev) {
+  if (expanded) {
+    document.getElementById('det')?.remove();
+    if (expanded === tr) { expanded = null; return; }
+  }
+  expanded = tr;
+
+  const meta    = ev.metadata || '';
+  const metafmt = meta.trimStart().startsWith('<') ? 'XML'
+                : (meta.trimStart().startsWith('{') ||
+                   meta.trimStart().startsWith('[')) ? 'JSON'
+                : meta ? 'Text' : null;
+
+  const det = document.createElement('tr');
+  det.id = 'det'; det.className = 'det-row';
+  det.innerHTML =
+    '<td colspan="7"><div class="det-inner">' +
+      '<div class="det-grid">' +
+        '<div class="dk">Event ID (DB)</div><div class="dv">#' + ev.eventID.toLocaleString() + '</div>' +
+        '<div class="dk">Serial</div><div class="dv">'         + ev.serial.toLocaleString()  + '</div>' +
+        '<div class="dk">Serial Epoch</div><div class="dv">'   + ev.epochID + (epochTitle(ev.epochID) ? ' – ' + escH(epochTitle(ev.epochID)) : '') + '</div>' +
+        '<div class="dk">Date / Time</div><div class="dv">'    + escH(fmt(ev.eventTime))  + ' UTC</div>' +
+        '<div class="dk">Type</div><div class="dv">'           + escH(ev.type)            + '</div>' +
+        '<div class="dk">Initiator</div><div class="dv">'      + escH(ev.initiator || '—') + '</div>' +
+        '<div class="dk">Description</div><div class="dv">'    + escH(ev.description)     + '</div>' +
+        '<div class="dk">Received</div><div class="dv">'       + escH(fmt(ev.receivedAt)) + ' UTC</div>' +
+        '<div class="dk">Source IP</div><div class="dv">'      + escH(ev.sourceIP  || '—') + '</div>' +
+        '<div class="dk">Batch ID</div><div class="dv">'       + escH(ev.batchID   || '—') + '</div>' +
+      '</div>' +
+      '<div class="meta-lbl">Metadata' + (metafmt ? ' (' + metafmt + ')' : '') + '</div>' +
+      '<div class="meta-box' + (meta ? '' : ' empty') + '">' +
+        (meta ? escH(meta) : '— not provided —') +
+      '</div>' +
+    '</div></td>';
+  tr.after(det);
+}
+
+// ── Pagination ────────────────────────────────────────────────────────────────
+function renderPager(d) {
+  const pager = document.getElementById('pager');
+  if (d.totalPages <= 1) { pager.style.display = 'none'; return; }
+  pager.style.display = 'flex';
+
+  const s = (curPage - 1) * d.pageSize + 1;
+  const e = Math.min(curPage * d.pageSize, d.totalCount);
+  document.getElementById('pg-info').textContent =
+    s.toLocaleString() + '–' + e.toLocaleString() + ' of ' + d.totalCount.toLocaleString();
+
+  document.getElementById('pg-prev').disabled = curPage <= 1;
+  document.getElementById('pg-next').disabled = curPage >= d.totalPages;
+
+  const nums = document.getElementById('pg-nums');
+  nums.innerHTML = '';
+  const lo = Math.max(1, curPage - 2);
+  const hi = Math.min(d.totalPages, curPage + 2);
+  for (let n = lo; n <= hi; n++) {
+    const b = document.createElement('button');
+    b.className   = 'pgb' + (n === curPage ? ' on' : '');
+    b.textContent = n;
+    b.onclick     = ((p) => () => doSearch(p))(n);
+    nums.appendChild(b);
+  }
+}
+
+// ── Export ────────────────────────────────────────────────────────────────────
+async function doExport(fmt2) {
+  if (!lastQuery) return;
+  loading(true);
+  try {
+    const r = await fetch('/api/viewer/search?' + lastQuery, { credentials: 'include' });
+    if (!r.ok) { showErr('Export failed: ' + r.statusText); return; }
+
+    const d    = await r.json();
+    const rows = d.data || [];
+    const ts   = new Date().toISOString().slice(0,19).replace(/[T:]/g,'-');
+    let blob, name;
+
+    if (fmt2 === 'csv') {
+      const hdr = ['EventID','EpochID','Serial','EventTime','Type','Description',
+                   'Initiator','Metadata','ReceivedAt','SourceIP','BatchID'];
+      const lines = [hdr.join(',')];
+      rows.forEach(ev => lines.push([
+        ev.eventID, ev.epochID, ev.serial,
+        csv(fmt(ev.eventTime)), csv(ev.type), csv(ev.description),
+        csv(ev.initiator || ''), csv(ev.metadata || ''),
+        csv(fmt(ev.receivedAt)), csv(ev.sourceIP || ''), csv(ev.batchID || '')
+      ].join(',')));
+      blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      name = 'audit-' + ts + '.csv';
+    } else {
+      const clean = rows.map(ev => ({
+        EventID: ev.eventID, EpochID: ev.epochID, Serial: ev.serial,
+        EventTime: fmt(ev.eventTime) + ' UTC', Type: ev.type,
+        Description: ev.description, Initiator: ev.initiator || null,
+        Metadata: ev.metadata || null,
+        ReceivedAt: fmt(ev.receivedAt) + ' UTC',
+        SourceIP: ev.sourceIP || null, BatchID: ev.batchID || null
+      }));
+      blob = new Blob([JSON.stringify(clean, null, 2)],
+                      { type: 'application/json;charset=utf-8;' });
+      name = 'audit-' + ts + '.json';
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+  } catch (e) {
+    showErr('Export error: ' + e.message);
+  } finally {
+    loading(false);
+  }
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function clearAll() {
+  ['f-eid','f-ser','f-type','f-init','f-desc','f-meta'].forEach(id =>
+    { document.getElementById(id).value = ''; });
+  document.getElementById('f-epoch').value = '';
+  document.getElementById('f-ps').value    = '100';
+  document.getElementById('f-range').value = '24h';
+  document.getElementById('custom-dates').style.display  = 'none';
+  document.getElementById('bypass-note').style.display   = 'none';
+  document.getElementById('tbl').style.display           = 'none';
+  document.getElementById('pager').style.display         = 'none';
+  const e = document.getElementById('empty');
+  e.style.display = 'flex';
+  e.innerHTML = '<div class="state-icon">&#9671;</div><div>Set filters and run a search to view audit records.</div>';
+  ['s-tot','s-pg','s-pgs'].forEach(id =>
+    { document.getElementById(id).textContent = '—'; });
+  lastQuery = null;
+  setExport(false);
+  sortField = 'Serial';
+  sortDesc  = true;
+  renderHeaders();
+}
+
+function loading(on)   { document.getElementById('spin').style.display = on ? 'block' : 'none'; }
+function setExport(on) { document.getElementById('x-csv').disabled = document.getElementById('x-json').disabled = !on; }
+function pad6(t)       { return t.length === 5 ? t + ':00' : t; }
+
+function showErr(msg) {
+  document.getElementById('tbl').style.display   = 'none';
+  document.getElementById('pager').style.display = 'none';
+  const e = document.getElementById('empty');
+  e.style.display = 'flex';
+  e.innerHTML =
+    '<div class="state-icon" style="color:var(--red);opacity:.6">&#10007;</div>' +
+    '<div style="color:var(--red)">' + escH(msg) + '</div>';
+}
+
+function escH(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+                  .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function fmt(dt) { if (!dt) return '—'; return dt.slice(0,19).replace('T',' '); }
+function csv(v) {
+  const s = String(v ?? '');
+  return (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r'))
+    ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && document.getElementById('app').classList.contains('visible'))
+    doSearch(1);
+});
+</script>
+</body>
+</html>

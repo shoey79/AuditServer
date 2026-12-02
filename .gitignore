@@ -1,0 +1,25 @@
+# .NET build output
+bin/
+obj/
+publish/
+artifacts/
+
+# IDE / user files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Runtime output
+logs/
+Logs/
+*.log
+
+# Local test payloads
+test_payload*.b64
+*.der
+
+# Local configuration that may hold site details
+appsettings.Production.json
+appsettings.Local.json
